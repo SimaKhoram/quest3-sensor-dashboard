@@ -1,0 +1,22 @@
+# Unity generated
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+.utmp/
+
+# Build artifacts
+*.apk
+*.aab
+
+# IDE
+.vs/
+.idea/
+*.csproj
+*.sln
+
+# Python
+__pycache__/
