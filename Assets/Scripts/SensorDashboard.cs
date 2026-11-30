@@ -15,12 +15,14 @@ public class SensorDashboard : MonoBehaviour
         public float airQuality = float.NaN;
     }
 
+    [Tooltip("Use the PC's LAN IP, not localhost: on the Quest, localhost is the headset itself. Rebuild the APK after changing.")]
     public string endpointUrl = "http://192.168.0.103:8000/sensors";
     public float pollSeconds = 1f;
     public float distance = 1.5f;
 
     TextMesh label;
     SensorReading latest = new SensorReading();
+    float lastSuccessTime = -1f; // unscaled time of the last good reading, -1 = never
     bool placed;
 
     void Awake()
@@ -62,7 +64,10 @@ public class SensorDashboard : MonoBehaviour
             {
                 request.timeout = 2;
                 yield return request.SendWebRequest();
-                Render(HandleResponse(request));
+
+                // One bad frame must never stop the polling loop.
+                try { Render(HandleResponse(request)); }
+                catch (Exception e) { Debug.LogException(e); }
             }
             yield return new WaitForSecondsRealtime(
                 Mathf.Max(0f, pollSeconds - (Time.unscaledTime - started)));
@@ -72,17 +77,35 @@ public class SensorDashboard : MonoBehaviour
     string HandleResponse(UnityWebRequest request)
     {
         if (request.result != UnityWebRequest.Result.Success)
-            return "OFFLINE: " + request.error;
+        {
+            Debug.LogWarning($"Sensor request failed: {request.error}");
+            return Stale("OFFLINE");
+        }
 
+        SensorReading reading;
         try
         {
-            latest = JsonUtility.FromJson<SensorReading>(request.downloadHandler.text);
-            return "live";
+            reading = JsonUtility.FromJson<SensorReading>(request.downloadHandler.text);
         }
         catch (ArgumentException)
         {
-            return "BAD JSON";
+            return Stale("BAD JSON");
         }
+
+        // An empty body or "null" parses to null; keep the previous values.
+        if (reading == null) return Stale("BAD JSON");
+
+        latest = reading;
+        lastSuccessTime = Time.unscaledTime;
+        return "LIVE";
+    }
+
+    // e.g. "OFFLINE – last update 12s ago", or "OFFLINE – no data yet".
+    string Stale(string problem)
+    {
+        if (lastSuccessTime < 0f) return problem + " – no data yet";
+        int age = Mathf.FloorToInt(Time.unscaledTime - lastSuccessTime);
+        return $"{problem} – last update {age}s ago";
     }
 
     void Render(string status)
